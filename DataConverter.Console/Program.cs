@@ -13,7 +13,7 @@ namespace DataConverter.Console;
 
 public static class Program
 {
-    public static async Task Main(string[] args)
+    public static async Task<int> Main(string[] args)
     {
         var serviceProvider = new ServiceCollection()
             .AddLogging(logging =>
@@ -39,6 +39,9 @@ public static class Program
             var unpackHelper = serviceProvider.GetRequiredService<DataUnpackHelper>();
             await unpackHelper.UnpackData(options);
         });
+
+        // Scripts rely on the exit code to detect that nothing was converted. Asking for the help or version text is not an error.
+        return result.Errors.Any(error => error is not (HelpRequestedError or HelpVerbRequestedError or VersionRequestedError)) ? 1 : 0;
     }
 
     private static LoggingConfiguration CreateLoggingConfiguration()
