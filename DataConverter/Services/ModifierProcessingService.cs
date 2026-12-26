@@ -42,6 +42,25 @@ public class ModifierProcessingService : IModifierProcessingService
         return ParseModifiers(data);
     }
 
+    public void EnsureModifiersAssigned(IEnumerable<Modifier> modifierList)
+    {
+        var unassignedModifiers = modifierList
+            .Where(x => x.Unit == Unit.NotAssigned || x.DisplayValueProcessingKind == DisplayValueProcessingKind.NotAssigned || x.ValueProcessingKind == ValueProcessingKind.NotAssigned)
+            .OrderBy(x => x.Name, StringComparer.Ordinal)
+            .ToList();
+        if (unassignedModifiers.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var modifier in unassignedModifiers)
+        {
+            logger.LogError("Modifier {Name} from {Location} has no assigned unit or processing kind", modifier.Name, modifier.Location);
+        }
+
+        throw new UnassignedModifierException(unassignedModifiers.Select(x => x.Name).ToList());
+    }
+
     private static Dictionary<string, Modifier> ParseModifiers(string data)
     {
         return JsonSerializer.Deserialize<List<Modifier>>(data, Constants.ModifierSerializerOptions)!.ToDictionary(x => x.Name, x => x);

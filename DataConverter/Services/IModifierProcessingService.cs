@@ -15,6 +15,14 @@ public interface IModifierProcessingService
     public Dictionary<string, Modifier> ReadModifiersFile(string modifiersFilePath);
 
     /// <summary>
+    /// Verifies that every modifier has a unit and processing kinds assigned. Modifiers that are new in a game update do not have an entry
+    /// in the modifier json yet, and applications using the converted data cannot display or apply them without that information.
+    /// </summary>
+    /// <param name="modifierList">List of all the processed modifiers.</param>
+    /// <exception cref="UnassignedModifierException">Thrown if at least one modifier is missing required data.</exception>
+    public void EnsureModifiersAssigned(IEnumerable<Modifier> modifierList);
+
+    /// <summary>
     /// Write the following files useful for debugging and generating the modifier json file.<br/>
     /// It generates the following files:
     /// <list type="bullet">
