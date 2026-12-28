@@ -90,6 +90,9 @@ internal sealed class DataConversionHelper
             await modifierProcessingService.WriteDebugModifierFiles(convertedData.ModifiersList, modifierDictionary, localizations.First().FilteredLocalizations.Keys.ToList(), debugOutput);
         }
 
+        // Checked last so the output and the modifier debug files are available to fix the modifier data. Failing here still prevents the workflow from publishing the result.
+        modifierProcessingService.EnsureModifiersAssigned(convertedData.ModifiersList);
+
         sw.Stop();
         logger.LogInformation("Operation finished. Time passed: {}", sw.Elapsed);
     }

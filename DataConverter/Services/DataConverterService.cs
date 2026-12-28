@@ -71,7 +71,7 @@ internal class DataConverterService : IDataConverterService
                 {
                     case "Ability":
                         var consumableData = ConsumableConverter.ConvertConsumable(data.Cast<WgConsumable>(), modifiersDictionary, buffDictionary, logger);
-                        modifiers.UnionWith(consumableData.SelectMany(consumable => consumable.Value.Modifiers));
+                        modifiers.UnionWith(consumableData.SelectMany(consumable => consumable.Value.Modifiers.Concat(consumable.Value.SelfModifiers)));
                         convertedFileContent = JsonSerializer.Serialize(consumableData, Constants.SerializerOptions);
                         break;
                     case "Aircraft":
@@ -84,7 +84,7 @@ internal class DataConverterService : IDataConverterService
                         var captainData = CaptainConverter.ConvertCaptain(data.Cast<WgCaptain>(), skillsList, nation.Equals("Common"), modifiersDictionary);
                         var skillModifiers = captainData.SelectMany(captain => captain.Value.Skills.SelectMany(skill => skill.Value.Modifiers));
                         var conditionalSkillModifiers = captainData.SelectMany(captain => captain.Value.Skills.SelectMany(skill => skill.Value.ConditionalModifierGroups.SelectMany(g => g.Modifiers)));
-                        var uniqueSkillModifiers = captainData.SelectMany(captain => captain.Value.UniqueSkills.SelectMany(us => us.Value.SkillEffects.SelectMany(se => se.Value.Modifiers)));
+                        var uniqueSkillModifiers = captainData.SelectMany(captain => captain.Value.UniqueSkills.SelectMany(us => us.Value.SkillEffects.SelectMany(se => se.Value.Modifiers.Concat(se.Value.Levels.SelectMany(level => level.Modifiers)))));
                         modifiers.UnionWith(skillModifiers);
                         modifiers.UnionWith(conditionalSkillModifiers);
                         modifiers.UnionWith(uniqueSkillModifiers);
