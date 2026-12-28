@@ -16,6 +16,11 @@ on:
           - live
           - pts
 
+# Never let two runs write to the same directory at the same time. A running upload must not be cancelled either.
+concurrency:
+  group: convert-gameparams-${{ inputs.server }}
+  cancel-in-progress: false
+
 jobs:
   convertAndUploadData:
     runs-on: ubuntu-latest
@@ -48,7 +53,7 @@ jobs:
         run: dotnet test -c Release --verbosity normal
 
       - name: Download file from AWS
-        run: curl -o "$(pwd)/gamedata.zip" https://cdn.wowssb.com/gamedata/$SERVER_TYPE/$GAME_VERSION.zip
+        run: curl --fail --show-error --location -o "$(pwd)/gamedata.zip" https://cdn.wowssb.com/gamedata/$SERVER_TYPE/$GAME_VERSION.zip
       - name: Define gamedata root directory
         run: echo "GAMEDATA_ROOT=$(pwd)/gamedata" >> $GITHUB_ENV
       - name: Unzip gameparams
@@ -61,9 +66,14 @@ jobs:
         run: dotnet run -c Release -- convert -s $SERVER_TYPE -p $GAMEDATA_ROOT/GameParams.data -l $GAMEDATA_ROOT/texts -o $OUTPUT_PATH -v $GAME_VERSION
         working-directory: DataConverter.Console
 
-      - name: Delete old files
-        run: aws s3 rm s3://wows-shipbuilder-data/api/$SERVER_TYPE --recursive
-      - name: Upload files
-        run: aws s3 sync "$OUTPUT_PATH" "s3://wows-shipbuilder-data/api/$SERVER_TYPE" --exclude "*.csv"
+      # The upload order ensures that the published data stays usable if any of these steps fails:
+      # VersionInfo.json must never reference files that do not exist, so it is replaced after the data files were uploaded
+      # and obsolete files are only deleted when nothing refers to them anymore.
+      - name: Upload data files
+        run: aws s3 sync "$OUTPUT_PATH" "s3://wows-shipbuilder-data/api/$SERVER_TYPE" --exclude "*.csv" --exclude "VersionInfo.json"
+      - name: Upload version info
+        run: aws s3 cp "$OUTPUT_PATH/VersionInfo.json" "s3://wows-shipbuilder-data/api/$SERVER_TYPE/VersionInfo.json"
+      - name: Delete obsolete files
+        run: aws s3 sync "$OUTPUT_PATH" "s3://wows-shipbuilder-data/api/$SERVER_TYPE" --exclude "*.csv" --delete
       - name: Invalidate cache
         run: aws cloudfront create-invalidation --distribution-id ${{ secrets.AWS_CLOUDFRONT_ID }} --paths "/api/$SERVER_TYPE/*"
