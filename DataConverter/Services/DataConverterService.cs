@@ -153,7 +153,9 @@ internal class DataConverterService : IDataConverterService
             });
         }
 
-        string shipSummaryString = JsonSerializer.Serialize(ShipConverter.ShipSummaries, Constants.SerializerOptions);
+        // Nations are converted in parallel, so the summaries arrive in a different order on every run.
+        var orderedShipSummaries = ShipConverter.ShipSummaries.OrderBy(summary => summary.Index, StringComparer.Ordinal).ToList();
+        string shipSummaryString = JsonSerializer.Serialize(orderedShipSummaries, Constants.SerializerOptions);
         resultFiles.Add(new(shipSummaryString, "Summary", "Common.json"));
 
         return new(resultFiles, modifiers.DistinctBy(m => m.Name).ToList());

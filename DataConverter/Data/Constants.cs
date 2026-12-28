@@ -21,6 +21,7 @@ public static class Constants
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         PropertyNameCaseInsensitive = true,
+        Converters = { new SortedCollectionJsonConverterFactory() },
     };
 
     public static readonly JsonSerializerOptions ModifierSerializerOptions = new()
@@ -30,5 +31,6 @@ public static class Constants
         PropertyNameCaseInsensitive = true,
         WriteIndented = true,
         TypeInfoResolver = new DefaultJsonTypeInfoResolver().Exclude(typeof(Modifier), nameof(Modifier.Value)),
+        Converters = { new SortedCollectionJsonConverterFactory() },
     };
 }
