@@ -70,8 +70,10 @@ internal class VersionCheckService : IVersionCheckService
         foreach (var resultCategory in resultCategories)
         {
             ImmutableList<FileVersion> oldVersions = oldVersionInfo.GetCategoryVersions(resultCategory.Key) ?? ImmutableList<FileVersion>.Empty;
+            // Files are converted in parallel, so sort them to keep the order stable between runs.
             List<FileVersion> fileVersions = resultCategory.Value
                 .Select(f => CompareVersions(f, oldVersions, oldVersionInfo.CurrentVersionCode + 1))
+                .OrderBy(f => f.FileName, StringComparer.Ordinal)
                 .ToList();
             newFileVersions[resultCategory.Key] = fileVersions.ToImmutableList();
         }

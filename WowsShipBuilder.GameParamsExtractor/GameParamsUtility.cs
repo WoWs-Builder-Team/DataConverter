@@ -1,4 +1,6 @@
-using System.Collections;
+﻿using System.Collections;
+using System.Collections.Specialized;
+using System.Globalization;
 using System.Text.RegularExpressions;
 using ICSharpCode.SharpZipLib.Zip.Compression.Streams;
 using Microsoft.Extensions.Logging;
@@ -131,7 +133,12 @@ internal static class GameParamsUtility
     private static NationUnpackResult UnpackNation(IGrouping<object, KeyValuePair<object, Dictionary<string, object>>> nationGroup, string groupName, bool returnUnfiltered, ILogger? logger = null)
     {
         //we can make this a normal dictionary to reduce overhead. or we can keep it as sorted for easier human reading.
-        List<SortedDictionary<string, object>> nationEntries = nationGroup.Select(x => new SortedDictionary<string, object>(x.Value)).ToList();
+        // The source order comes from a hashtable and a parallel query, so it differs between runs. Sort by object name
+        // to keep the order of the converted output stable.
+        List<SortedDictionary<string, object>> nationEntries = nationGroup
+            .OrderBy(x => x.Key.ToString(), StringComparer.Ordinal)
+            .Select(x => new SortedDictionary<string, object>(x.Value))
+            .ToList();
 
         logger?.LogInformation("Number of element for {GroupName} - {Nation}: {Entries}", groupName, nationGroup.Key, nationEntries.Count);
 
@@ -150,7 +157,7 @@ internal static class GameParamsUtility
             _ => nationEntries,
         };
 
-        string jsonData = JsonConvert.SerializeObject(filteredEntries);
+        string jsonData = JsonConvert.SerializeObject(SortNestedCollections(filteredEntries));
         // Cleanup for classname properties that seem to mess up deserialization
         var cleanupRegex = new Regex("""
                                      "__class__":"GameParams\.[a-zA-Z]+",?
@@ -160,6 +167,46 @@ internal static class GameParamsUtility
 
         logger?.LogInformation("End processing for {GroupName} - {Nation}", groupName, nationGroup.Key);
         return new(objectList ?? throw new InvalidOperationException("Object list was null"), returnUnfiltered ? nationEntries : null);
+    }
+
+    /// <summary>
+    /// Copies an unpickled value, with every nested dictionary and set sorted by key or value.
+    /// </summary>
+    /// <remarks>
+    /// The unpickler returns Python dicts and sets as hashtables and hash sets, which enumerate in hash code order. .NET
+    /// randomizes string hash codes per process, so without sorting every conversion run would produce lists of modifiers,
+    /// modules and other values in a different order, even if the game data did not change.
+    /// </remarks>
+    internal static object? SortNestedCollections(object? value)
+    {
+        return value switch
+        {
+            IDictionary dictionary => SortDictionary(dictionary),
+            HashSet<object> set => new ArrayList(set.Order(UnpickledKeyComparer.Instance).Select(SortNestedCollections).ToList()),
+            object[] array => array.Select(SortNestedCollections).ToArray(),
+            IList list and not Array => new ArrayList(list.Cast<object?>().Select(SortNestedCollections).ToList()),
+            _ => value,
+        };
+
+        static OrderedDictionary SortDictionary(IDictionary dictionary)
+        {
+            // IDictionary.GetEnumerator yields DictionaryEntry items for generic dictionaries too; a foreach over a generic
+            // dictionary yields KeyValuePair items instead. Keys keep their type, so Json.NET writes them as before.
+            var entries = new List<DictionaryEntry>(dictionary.Count);
+            IDictionaryEnumerator enumerator = dictionary.GetEnumerator();
+            while (enumerator.MoveNext())
+            {
+                entries.Add(enumerator.Entry);
+            }
+
+            var sorted = new OrderedDictionary(dictionary.Count);
+            foreach (DictionaryEntry entry in entries.OrderBy(entry => entry.Key, UnpickledKeyComparer.Instance))
+            {
+                sorted.Add(entry.Key, SortNestedCollections(entry.Value));
+            }
+
+            return sorted;
+        }
     }
 
     private static byte[] Decompress(byte[] data)
@@ -333,6 +380,47 @@ internal static class GameParamsUtility
         }
 
         return filteredEntries;
+    }
+
+    /// <summary>
+    /// Sorts numbers by value, ahead of everything else, and everything else by its text in ordinal order.
+    /// </summary>
+    private sealed class UnpickledKeyComparer : IComparer<object?>
+    {
+        public static readonly UnpickledKeyComparer Instance = new();
+
+        public int Compare(object? x, object? y)
+        {
+            bool xIsNumber = TryGetNumber(x, out double xNumber);
+            bool yIsNumber = TryGetNumber(y, out double yNumber);
+            if (xIsNumber && yIsNumber)
+            {
+                return xNumber.CompareTo(yNumber);
+            }
+
+            if (xIsNumber != yIsNumber)
+            {
+                return xIsNumber ? -1 : 1;
+            }
+
+            return string.CompareOrdinal(Convert.ToString(x, CultureInfo.InvariantCulture), Convert.ToString(y, CultureInfo.InvariantCulture));
+        }
+
+        private static bool TryGetNumber(object? value, out double number)
+        {
+            switch (value)
+            {
+                case int or long or short or byte or sbyte or uint or ulong or ushort or float or double or decimal:
+                    number = Convert.ToDouble(value, CultureInfo.InvariantCulture);
+                    return true;
+                case System.Numerics.BigInteger bigInteger:
+                    number = (double)bigInteger;
+                    return true;
+                default:
+                    number = 0;
+                    return false;
+            }
+        }
     }
 
     private sealed record TypeUnpackResult(Dictionary<string, List<WgObject>> RefinedData, Dictionary<string, List<SortedDictionary<string, object>>>? UnfilteredData);

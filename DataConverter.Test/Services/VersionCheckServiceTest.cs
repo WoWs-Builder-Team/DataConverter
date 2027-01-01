@@ -1,5 +1,6 @@
 ﻿using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
 using System.Net.Http;
 using DataConverter.Data;
 using DataConverter.Services;
@@ -89,5 +90,24 @@ public class VersionCheckServiceTest
         result.Categories.Should().BeEmpty();
         result.CurrentVersion.Should().Be(expectedVersion);
         result.CurrentVersionCode.Should().Be(2);
+    }
+
+    [Test]
+    public void CheckFileVersions_FilesInRandomOrder_FilesSortedByName()
+    {
+        var versionCheckService = new VersionCheckService(NullLogger<VersionCheckService>.Instance, new HttpClient());
+        var files = new List<ResultFileContainer>
+        {
+            new("1", "Ship", "USA.json"),
+            new("2", "Ship", "Europe.json"),
+            new("3", "Ship", "Pan_Asia.json"),
+            new("4", "Ship", "Commonwealth.json"),
+        };
+        var gameVersion = new GameVersion(new(0, 11, 7), GameVersionType.Live, 1);
+        var oldVersionInfo = new VersionInfo(ImmutableDictionary<string, ImmutableList<FileVersion>>.Empty, 1, gameVersion);
+
+        var result = versionCheckService.CheckFileVersions(new(files, new()), gameVersion, oldVersionInfo);
+
+        result.Categories["Ship"].Select(file => file.FileName).Should().Equal("Commonwealth.json", "Europe.json", "Pan_Asia.json", "USA.json");
     }
 }
